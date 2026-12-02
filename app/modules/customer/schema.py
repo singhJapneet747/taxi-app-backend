@@ -6,19 +6,19 @@ from app.models.user import UserRole
 
 
 class RegisterRequest(BaseModel):
-    first_name: str = Field(min_length=1, max_length=20)
-    last_name: str = Field(min_length=1, max_length=20)
+    first_name: str = Field(min_length=1, max_length=100)
+    last_name: str = Field(min_length=1, max_length=100)
     email: EmailStr
-    phone: str = Field(min_length=7, max_length=13)
-    password: str = Field(min_length=6, max_length=8)
+    phone: str = Field(min_length=7, max_length=20)
+    password: str = Field(min_length=6, max_length=128)
     role: UserRole
     referral_code: str | None = Field(default=None, max_length=20)
 
 
 class LoginRequest(BaseModel):
     email: EmailStr | None = None
-    phone: str | None = Field(default=None, min_length=7, max_length=13)
-    password: str = Field(min_length=6, max_length=8)
+    phone: str | None = Field(default=None, min_length=7, max_length=20)
+    password: str = Field(min_length=6, max_length=128)
     role: UserRole
 
     @model_validator(mode="after")
@@ -55,7 +55,7 @@ class VerifyOtpResponse(BaseModel):
 
 class ResetPasswordRequest(BaseModel):
     reset_token: str
-    new_password: str = Field(min_length=6, max_length=8)
+    new_password: str = Field(min_length=6, max_length=128)
 
 class UserResponse(BaseModel):
     id: int

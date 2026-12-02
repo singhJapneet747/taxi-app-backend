@@ -19,6 +19,7 @@ class VehicleCategory(Base):
     )
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    slug: Mapped[str | None] = mapped_column(String(50), unique=True, index=True, nullable=True)
     vehicle_type: Mapped[int] = mapped_column(Integer, index=True, nullable=False)
     category_name: Mapped[str] = mapped_column(String(100), index=True, nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)

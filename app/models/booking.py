@@ -49,8 +49,20 @@ class Booking(Base):
     final_fare: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
     coupon_code: Mapped[str | None] = mapped_column(String(50), nullable=True)
 
-    # Status: pending, confirmed, driver_assigned, in_progress, completed, cancelled
+    # Status: pending -> searching -> accepted -> driver_assigned -> arrived -> in_progress -> completed | cancelled
     status: Mapped[str] = mapped_column(String(50), default="driver_assigned", nullable=False)
+    otp: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    payment_status: Mapped[str] = mapped_column(String(30), default="pending", server_default="pending", nullable=False)
+    cancellation_reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    cancelled_by: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    arrived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     route_polyline: Mapped[str | None] = mapped_column(Text, nullable=True)  # JSON-encoded list of [lat, lng]
 
     created_at: Mapped[datetime] = mapped_column(
