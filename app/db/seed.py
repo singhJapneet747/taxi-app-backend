@@ -24,6 +24,7 @@ def seed_database():
         # -------------------------------------------------------------
         categories_data = [
             {
+                "slug": "cat-moto",
                 "vehicle_type": 1,
                 "category_name": "Bike",
                 "description": "Two-wheeler bike rides",
@@ -35,6 +36,7 @@ def seed_database():
                 "is_active": True,
             },
             {
+                "slug": "cat-ev",
                 "vehicle_type": 3,
                 "category_name": "Scooter",
                 "description": "Two-wheeler scooter rides",
@@ -46,6 +48,7 @@ def seed_database():
                 "is_active": True,
             },
             {
+                "slug": "cat-motorcycle",
                 "vehicle_type": 2,
                 "category_name": "Motorcycle",
                 "description": "Two-wheeler motorcycle rides",
@@ -57,6 +60,7 @@ def seed_database():
                 "is_active": True,
             },
             {
+                "slug": "cat-auto",
                 "vehicle_type": 4,
                 "category_name": "Auto Rickshaw",
                 "description": "Quick, economical 3-wheeler rides",
@@ -68,6 +72,7 @@ def seed_database():
                 "is_active": True,
             },
             {
+                "slug": "cat-go",
                 "vehicle_type": 5,
                 "category_name": "Hatchback",
                 "description": "Affordable, compact 4-wheeler rides for everyday travel",
@@ -79,6 +84,7 @@ def seed_database():
                 "is_active": True,
             },
             {
+                "slug": "cat-prime",
                 "vehicle_type": 5,
                 "category_name": "Sedan",
                 "description": "Spacious sedans with top-rated drivers",
@@ -90,6 +96,7 @@ def seed_database():
                 "is_active": True,
             },
             {
+                "slug": "cat-xl",
                 "vehicle_type": 5,
                 "category_name": "SUV",
                 "description": "6-seater premium rides for family and luggage",
@@ -315,13 +322,18 @@ def seed_database():
                 )
             ).scalar_one_or_none()
             if not existing_u:
-                user_obj = User(hashed_password=common_password, **u)
+                user_obj = User(
+                    hashed_password=common_password,
+                    verification_status="approved" if u.get("is_verified") else "pending",
+                    **u,
+                )
                 db.add(user_obj)
                 db.flush()
                 seeded_users[u["email"]] = user_obj
             else:
                 for k, v in u.items():
                     setattr(existing_u, k, v)
+                existing_u.verification_status = "approved" if u.get("is_verified") else "pending"
                 existing_u.hashed_password = common_password
                 db.flush()
                 seeded_users[u["email"]] = existing_u

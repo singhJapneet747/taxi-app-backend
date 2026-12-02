@@ -3,17 +3,16 @@ from decimal import Decimal
 from enum import IntEnum
 from typing import TYPE_CHECKING, List
 
-from sqlalchemy import Boolean, Computed, DateTime, Float, ForeignKey, Integer, Numeric, String, UniqueConstraint, func
-from typing import TYPE_CHECKING
-
 from sqlalchemy import (
     Boolean,
     Computed,
     DateTime,
+    Float,
     ForeignKey,
     Integer,
     Numeric,
     String,
+    Text,
     UniqueConstraint,
     func,
 )
@@ -30,9 +29,9 @@ if TYPE_CHECKING:
 
 
 class UserRole(IntEnum):
+    ADMIN = 0
     CUSTOMER = 1
     RIDER = 2
-    ADMIN = 3
 
 
 class User(Base):
@@ -70,6 +69,15 @@ class User(Base):
     # --- Account Status & Verification ---
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     is_verified: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    email_verified: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
+    phone_verified: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
+    verification_status: Mapped[str] = mapped_column(
+        String(20),
+        default="pending",
+        server_default="pending",
+        nullable=False,
+    )
+    rejection_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     # --- Profile & Location Fields ---
     profile_image_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
@@ -96,6 +104,7 @@ class User(Base):
     )
     
     # Driver-specific location & vehicle fields
+    license_number: Mapped[str | None] = mapped_column(String(100), nullable=True)
     current_latitude: Mapped[float | None] = mapped_column(Float, nullable=True, index=True)
     current_longitude: Mapped[float | None] = mapped_column(Float, nullable=True, index=True)
     last_location_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

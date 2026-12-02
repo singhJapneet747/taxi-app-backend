@@ -15,7 +15,7 @@ def test_live_integration():
                 first_name="LiveTest",
                 last_name="Customer",
                 email=test_email,
-                phone="9876500001",
+                phone="9876599999",
                 hashed_password=hash_password("Pass123!"),
                 role=UserRole.CUSTOMER,
                 is_active=True,
