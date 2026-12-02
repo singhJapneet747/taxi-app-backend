@@ -28,6 +28,11 @@ UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
 
 
+@router.get("/ping", response_model=ApiResponse[dict], status_code=status.HTTP_200_OK)
+def ping():
+    return customer_controller.ping_customer()
+
+
 @router.post(
     "/register",
     response_model=ApiResponse[UserResponse],

@@ -8,18 +8,18 @@ from app.modules.customer.schema import UserResponse
 
 
 class RiderRegisterRequest(BaseModel):
-    first_name: str = Field(min_length=1, max_length=20)
-    last_name: str = Field(min_length=1, max_length=20)
+    first_name: str = Field(min_length=1, max_length=100)
+    last_name: str = Field(min_length=1, max_length=100)
     email: EmailStr
-    phone: str = Field(min_length=7, max_length=13)
-    password: str = Field(min_length=6, max_length=8)
+    phone: str = Field(min_length=7, max_length=20)
+    password: str = Field(min_length=6, max_length=128)
     referral_code: str | None = Field(default=None, max_length=20)
 
 
 class RiderLoginRequest(BaseModel):
     email: EmailStr | None = None
-    phone: str | None = Field(default=None, min_length=7, max_length=13)
-    password: str = Field(min_length=6, max_length=8)
+    phone: str | None = Field(default=None, min_length=7, max_length=20)
+    password: str = Field(min_length=6, max_length=128)
 
     @model_validator(mode="after")
     def check_email_or_phone(self):

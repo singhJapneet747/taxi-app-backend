@@ -16,7 +16,7 @@ from app.db.base import Base
 from app.main import app
 from app.models.coupon import Coupon
 from app.models.user import User, UserRole
-from app.models.vehicle import VehicleCategory
+from app.models.vehicle_category import VehicleCategory
 
 
 # SQLite in-memory test database
@@ -47,22 +47,26 @@ def db_session():
     if not session.get(VehicleCategory, 1):
         cat1 = VehicleCategory(
             id=1,
-            name="Economy",
+            slug="cat-go",
+            vehicle_type=5,
+            category_name="Economy",
             base_fare=50.0,
             per_km_rate=12.0,
             per_minute_rate=1.5,
             minimum_fare=80.0,
-            capacity=4,
+            seating_capacity=4,
             is_active=True,
         )
         cat2 = VehicleCategory(
             id=2,
-            name="Sedan",
+            slug="cat-prime",
+            vehicle_type=5,
+            category_name="Sedan",
             base_fare=80.0,
             per_km_rate=16.0,
             per_minute_rate=2.0,
             minimum_fare=120.0,
-            capacity=4,
+            seating_capacity=4,
             is_active=True,
         )
         session.add_all([cat1, cat2])
@@ -135,7 +139,7 @@ def driver_user(db_session):
         email="driver@example.com",
         phone="9876543211",
         hashed_password=hash_password("Password123!"),
-        role=UserRole.VENDOR,
+        role=UserRole.RIDER,
         is_active=True,
         is_verified=True,
         is_online=True,
