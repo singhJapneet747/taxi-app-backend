@@ -56,6 +56,7 @@ def register_vehicle(
 def get_vehicle_categories(
     vehicle_type: VehicleType | None = Query(default=None),
     db: Session = Depends(get_db),
+    
 ):
     return rider_controller.list_vehicle_categories(db, vehicle_type=vehicle_type)
 

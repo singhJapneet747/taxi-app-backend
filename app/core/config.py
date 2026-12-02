@@ -16,7 +16,7 @@ class Settings(BaseSettings):
         "http://localhost:8080,http://127.0.0.1:8080,"
         "http://localhost:3001"
     )
-    CORS_ALLOW_ORIGIN_REGEX: str | None = None
+    CORS_ALLOW_ORIGIN_REGEX: str | None = ".*"
 
     # Geocoding settings
     GEOCODING_PROVIDER: str = "nominatim"
@@ -32,7 +32,7 @@ class Settings(BaseSettings):
     ROUTING_CACHE_TTL: int = 3600      # 1 hour
 
     # Payment gateway settings (e.g., razorpay)
-    PAYMENT_GATEWAY: str = "none"
+    PAYMENT_GATEWAY: str = "razorpay"
     RAZORPAY_KEY_ID: str = ""
     RAZORPAY_KEY_SECRET: str = ""
 

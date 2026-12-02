@@ -39,12 +39,12 @@ app = FastAPI(
     openapi_url="/openapi.json",
 )
 
-# Enable CORS for configured frontend origins (no unrestricted wildcard with credentials)
+# Enable CORS (allow configured origins / regex; credentials supported via echoed Origin)
 cors_kwargs = {
     "allow_origins": settings.cors_origins_list,
     "allow_credentials": True,
     "allow_methods": ["*"],
-    "allow_headers": ["Authorization", "Content-Type", "Accept", "Origin", "X-Requested-With"],
+    "allow_headers": ["*"],
     "expose_headers": ["*"],
 }
 if settings.CORS_ALLOW_ORIGIN_REGEX:
