@@ -47,6 +47,109 @@ def test_customer_register_and_login(client: TestClient):
     assert prof_res.json()["data"]["email"] == "unique_customer@example.com"
 
 
+@pytest.mark.parametrize(
+    ("identifier", "credential"),
+    [
+        ("email", {"password": "Password123!"}),
+        ("email", {"otp": "0124"}),
+        ("phone", {"password": "Password123!"}),
+        ("phone", {"otp": "0124"}),
+    ],
+)
+def test_customer_login_with_password_or_static_otp(
+    client: TestClient, customer_user, identifier, credential
+):
+    payload = {identifier: getattr(customer_user, identifier), **credential}
+    response = client.post("/api/v1/customer/login", json=payload)
+
+    assert response.status_code == 200
+    assert response.json()["success"] is True
+    assert response.json()["data"]["access_token"]
+
+
+@pytest.mark.parametrize(
+    ("identifier", "credential"),
+    [
+        ("email", {"password": "Password123!"}),
+        ("email", {"otp": "0124"}),
+        ("phone", {"password": "Password123!"}),
+        ("phone", {"otp": "0124"}),
+    ],
+)
+def test_driver_login_with_password_or_static_otp(
+    client: TestClient, driver_user, identifier, credential
+):
+    payload = {identifier: getattr(driver_user, identifier), **credential}
+    response = client.post("/api/drivers/login/", json=payload)
+
+    assert response.status_code == 200
+    assert response.json()["user"]["role"] == "rider"
+    assert response.json()["access"]
+
+
+@pytest.mark.parametrize(
+    ("identifier", "role", "fixture_name"),
+    [
+        ("email", "customer", "customer_user"),
+        ("phone", "driver", "driver_user"),
+    ],
+)
+def test_shared_auth_login_supports_static_otp(
+    client: TestClient, request, identifier, role, fixture_name
+):
+    user = request.getfixturevalue(fixture_name)
+    response = client.post(
+        "/api/auth/login/",
+        json={identifier: getattr(user, identifier), "otp": "0124", "role": role},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["user"]["role"] == ("rider" if role == "driver" else role)
+
+
+def test_shared_auth_login_does_not_allow_admin_static_otp(client: TestClient, admin_user):
+    response = client.post(
+        "/api/auth/login/",
+        json={"email": admin_user.email, "otp": "0124", "role": "admin"},
+    )
+
+    assert response.status_code == 401
+
+
+@pytest.mark.parametrize("identifier", ["email", "phone"])
+def test_legacy_rider_login_accepts_static_otp(client: TestClient, driver_user, identifier):
+    response = client.post(
+        "/api/v1/rider/login",
+        json={identifier: getattr(driver_user, identifier), "otp": "0124"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["success"] is True
+    assert response.json()["data"]["access_token"]
+
+
+def test_admin_login_uses_dedicated_endpoint(client: TestClient, admin_user):
+    response = client.post(
+        "/api/v1/admin/login",
+        json={"email": admin_user.email, "password": "Password123!"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["success"] is True
+    assert response.json()["data"]["access_token"]
+
+    customer_login = client.post(
+        "/api/v1/customer/login",
+        json={
+            "email": admin_user.email,
+            "password": "Password123!",
+            "role": 0,
+        },
+    )
+    assert customer_login.status_code == 401
+    assert customer_login.json()["success"] is False
+
+
 def test_cors_preflight_and_headers(client: TestClient):
     # Test preflight OPTIONS request from React frontend on port 5173
     options_res = client.options(

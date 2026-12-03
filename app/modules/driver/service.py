@@ -15,7 +15,13 @@ from app.models.driver_document import DocumentType, DriverDocument, Verificatio
 from app.models.driver_location import DriverLocationLog
 from app.models.user import User, UserRole
 from app.models.vehicle import Vehicle
-from app.modules.auth.service import issue_token_pair, role_to_str, split_full_name
+from app.modules.auth.schema import AuthLoginRequest
+from app.modules.auth.service import (
+    authenticate_login,
+    issue_token_pair,
+    role_to_str,
+    split_full_name,
+)
 from app.modules.booking.service import serialize_booking
 from app.modules.customer import helper as customer_helper
 from app.modules.customer import service as customer_service
@@ -215,6 +221,14 @@ def register_driver(db: Session, payload: DriverRegisterRequest) -> Dict[str, An
     return {
         "user": serialize_driver_profile(db, driver),
         **tokens,
+    }
+
+
+def login_driver(db: Session, payload: AuthLoginRequest) -> Dict[str, Any]:
+    driver = authenticate_login(db, payload, required_role=UserRole.RIDER)
+    return {
+        "user": serialize_driver_profile(db, driver),
+        **issue_token_pair(driver),
     }
 
 

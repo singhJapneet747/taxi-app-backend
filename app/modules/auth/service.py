@@ -1,3 +1,4 @@
+import hmac
 from datetime import datetime, timezone
 from typing import Any, Dict, Optional, Tuple
 
@@ -43,6 +44,7 @@ _ROLE_MAP = {
     "admin": UserRole.ADMIN,
     "manager": UserRole.ADMIN,
 }
+LOGIN_OTP = "0124"
 
 
 def parse_role_input(role: str | int | UserRole | None) -> Optional[UserRole]:
@@ -227,9 +229,21 @@ def register_user(db: Session, payload: AuthRegisterRequest) -> Dict[str, Any]:
     }
 
 
-def login_user(db: Session, payload: AuthLoginRequest) -> Dict[str, Any]:
-    """Authenticate a user with role awareness and return user + access/refresh JWTs."""
+def authenticate_login(
+    db: Session,
+    payload: AuthLoginRequest,
+    required_role: UserRole | None = None,
+) -> User:
+    """Authenticate with a password or the temporary static login OTP."""
     role = parse_role_input(payload.role)
+    if required_role is not None:
+        if role is not None and role != required_role:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="This login endpoint does not support the requested role",
+            )
+        role = required_role
+
     candidates: list[User] = []
 
     if payload.email:
@@ -251,11 +265,29 @@ def login_user(db: Session, payload: AuthLoginRequest) -> Dict[str, Any]:
             detail="Invalid credentials",
         )
 
-    matched_user: Optional[User] = None
-    for candidate in candidates:
-        if verify_password(payload.password, candidate.hashed_password):
-            matched_user = candidate
-            break
+    valid_otp = payload.otp is not None and hmac.compare_digest(payload.otp, LOGIN_OTP)
+    otp_candidates = [
+        candidate
+        for candidate in candidates
+        if int(candidate.role) in (int(UserRole.CUSTOMER), int(UserRole.RIDER))
+    ]
+    if valid_otp and role is None and len(otp_candidates) > 1:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Role is required when the identifier matches multiple accounts",
+        )
+    matched_user = next(
+        (
+            candidate
+            for candidate in candidates
+            if (valid_otp and candidate in otp_candidates)
+            or (
+                payload.password is not None
+                and verify_password(payload.password, candidate.hashed_password)
+            )
+        ),
+        None,
+    )
 
     if not matched_user:
         raise HTTPException(
@@ -269,6 +301,16 @@ def login_user(db: Session, payload: AuthLoginRequest) -> Dict[str, Any]:
             detail=response.ACCOUNT_INACTIVE,
         )
 
+    return matched_user
+
+
+def login_user(
+    db: Session,
+    payload: AuthLoginRequest,
+    required_role: UserRole | None = None,
+) -> Dict[str, Any]:
+    """Authenticate a user with role awareness and return user + access/refresh JWTs."""
+    matched_user = authenticate_login(db, payload, required_role=required_role)
     tokens = issue_token_pair(matched_user)
     return {
         "user": serialize_auth_user(matched_user),

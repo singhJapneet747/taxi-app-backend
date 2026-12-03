@@ -1,15 +1,20 @@
 import math
 
-from fastapi import status
+from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.core import response
 from app.core.response import error_response, success_response
+from app.core.security import create_access_token
 from app.models.driver_document import DocumentType, VerificationStatus
 from app.models.user import UserRole
 from app.models.vehicle import VehicleType
 from app.modules.admin import service as admin_service
+from app.modules.auth import service as auth_service
+from app.modules.auth.schema import AuthLoginRequest
+from app.modules.customer.schema import UserResponse
 from app.modules.admin.schema import (
+    AdminLoginRequest,
     AdminUserResponse,
     DocumentVerifyRequest,
     VehicleCategoryCreateRequest,
@@ -84,6 +89,39 @@ def ping_admin():
     return success_response(
         data={"module": "admin", "status": "ok"},
         message="Admin module is healthy",
+    )
+
+
+def login_admin(db: Session, payload: AdminLoginRequest):
+    login_payload = AuthLoginRequest(
+        email=payload.email,
+        phone=payload.phone,
+        password=payload.password,
+        role="admin",
+    )
+    try:
+        user = auth_service.authenticate_login(
+            db, login_payload, required_role=UserRole.ADMIN
+        )
+    except HTTPException as exc:
+        message = (
+            response.ACCOUNT_INACTIVE
+            if exc.detail == response.ACCOUNT_INACTIVE
+            else "Invalid credentials"
+        )
+        return error_response(message=message, status_code=exc.status_code)
+
+    access_token = create_access_token(
+        data={"sub": str(user.id), "role": int(user.role), "scope": "access"}
+    )
+    return success_response(
+        data={
+            "user": UserResponse.model_validate(user),
+            "access_token": access_token,
+            "token_type": "bearer",
+        },
+        message=response.LOGIN_SUCCESSFULLY,
+        status_code=status.HTTP_200_OK,
     )
 
 
