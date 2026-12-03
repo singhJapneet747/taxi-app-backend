@@ -10,6 +10,7 @@ from app.core.dependencies import (
     require_rider_onboarding_or_admin,
 )
 from app.models.user import User
+from app.modules.auth.schema import AuthLoginRequest
 from app.modules.driver import service as driver_service
 from app.modules.driver.schema import (
     DriverAuthResponse,
@@ -45,6 +46,22 @@ def register_driver(
     db: Session = Depends(get_db),
 ):
     return driver_service.register_driver(db, payload)
+
+
+@router.post(
+    "/login/",
+    response_model=DriverAuthResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Login as a driver with password or OTP",
+)
+@router.post(
+    "/login",
+    response_model=DriverAuthResponse,
+    status_code=status.HTTP_200_OK,
+    include_in_schema=False,
+)
+def login_driver(payload: AuthLoginRequest, db: Session = Depends(get_db)):
+    return driver_service.login_driver(db, payload)
 
 
 @router.post(

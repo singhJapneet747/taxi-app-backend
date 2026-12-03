@@ -48,6 +48,8 @@ def test_swagger_and_openapi_schema(client: TestClient):
         "/api/bookings/{booking_id}/status/",
         "/api/bookings/{booking_id}/track/",
         "/api/drivers/register/",
+        "/api/drivers/login/",
+        "/api/v1/admin/login",
         "/api/drivers/documents/",
         "/api/drivers/profile/",
         "/api/drivers/availability/",

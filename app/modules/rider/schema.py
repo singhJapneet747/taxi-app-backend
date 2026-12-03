@@ -19,12 +19,15 @@ class RiderRegisterRequest(BaseModel):
 class RiderLoginRequest(BaseModel):
     email: EmailStr | None = None
     phone: str | None = Field(default=None, min_length=7, max_length=20)
-    password: str = Field(min_length=6, max_length=128)
+    password: str | None = Field(default=None, min_length=6, max_length=128)
+    otp: str | None = Field(default=None, min_length=4, max_length=4)
 
     @model_validator(mode="after")
-    def check_email_or_phone(self):
-        if not self.email and not self.phone:
-            raise ValueError("Either email or phone is required")
+    def check_login_fields(self):
+        if bool(self.email) == bool(self.phone):
+            raise ValueError("Provide either email or phone")
+        if bool(self.password) == bool(self.otp):
+            raise ValueError("Provide either password or otp")
         return self
 
 

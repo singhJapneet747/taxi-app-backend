@@ -6,7 +6,26 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field, model_validator
 from app.models.driver_document import VerificationStatus
 from app.models.user import UserRole
 from app.models.vehicle import VehicleType
+from app.modules.customer.schema import UserResponse
 from app.modules.rider.schema import DriverDocumentResponse
+
+
+class AdminLoginRequest(BaseModel):
+    email: EmailStr | None = None
+    phone: str | None = Field(default=None, min_length=7, max_length=20)
+    password: str = Field(min_length=1, max_length=128)
+
+    @model_validator(mode="after")
+    def check_identifier(self):
+        if bool(self.email) == bool(self.phone):
+            raise ValueError("Provide either email or phone")
+        return self
+
+
+class AdminLoginResponse(BaseModel):
+    user: UserResponse
+    access_token: str
+    token_type: str
 
 
 class AdminUserResponse(BaseModel):

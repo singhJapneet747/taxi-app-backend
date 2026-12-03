@@ -71,13 +71,16 @@ class AuthRegisterRequest(BaseModel):
 class AuthLoginRequest(BaseModel):
     email: Optional[EmailStr] = None
     phone: Optional[str] = Field(default=None, min_length=7, max_length=20)
-    password: str = Field(..., min_length=1, max_length=128)
+    password: Optional[str] = Field(default=None, min_length=1, max_length=128)
+    otp: Optional[str] = Field(default=None, min_length=4, max_length=4)
     role: Optional[Union[str, int]] = Field(default=None)
 
     @model_validator(mode="after")
-    def check_identifier(self):
-        if not self.email and not self.phone:
-            raise ValueError("email or phone is required")
+    def check_login_fields(self):
+        if bool(self.email) == bool(self.phone):
+            raise ValueError("Provide either email or phone")
+        if bool(self.password) == bool(self.otp):
+            raise ValueError("Provide either password or otp")
         return self
 
     model_config = ConfigDict(
