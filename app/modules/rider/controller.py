@@ -1,15 +1,17 @@
 from datetime import date
 
-from fastapi import UploadFile, status
+from fastapi import HTTPException, UploadFile, status
 from sqlalchemy.orm import Session
 
 from app.core import response
 from app.core.file_upload import DOCUMENT_EXTENSIONS, IMAGE_EXTENSIONS, upload_file
 from app.core.response import error_response, success_response
-from app.core.security import create_access_token, hash_password, verify_password
+from app.core.security import create_access_token, hash_password
 from app.models.driver_document import DocumentType, VerificationStatus
 from app.models.user import UserRole
 from app.models.vehicle import VehicleType
+from app.modules.auth import service as auth_service
+from app.modules.auth.schema import AuthLoginRequest
 from app.modules.customer import helper as customer_helper
 from app.modules.customer import service as customer_service
 from app.modules.customer.schema import UserResponse
@@ -82,33 +84,24 @@ def register_rider(db: Session, payload: RiderRegisterRequest):
 
 def login_rider(db: Session, payload: RiderLoginRequest):
     """Authenticate an approved rider and return a full access token."""
-    role = UserRole.RIDER
-    user = None
-
-    if payload.email:
-        email = customer_helper.normalize_email(payload.email)
-        user = customer_service.get_user_by_email(db, email=email, role=role)
-    elif payload.phone:
-        phone = customer_helper.normalize_phone(payload.phone)
-        user = customer_service.get_user_by_phone(db, phone=phone, role=role)
-
-    if not user:
-        return error_response(
-            message=response.USER_NOT_FOUND,
-            status_code=status.HTTP_404_NOT_FOUND,
+    login_payload = AuthLoginRequest(
+        email=payload.email,
+        phone=payload.phone,
+        password=payload.password,
+        otp=payload.otp,
+        role="rider",
+    )
+    try:
+        user = auth_service.authenticate_login(
+            db, login_payload, required_role=UserRole.RIDER
         )
-
-    if not verify_password(payload.password, user.hashed_password):
-        return error_response(
-            message=response.INCORRECT_PASSWORD,
-            status_code=status.HTTP_401_UNAUTHORIZED,
+    except HTTPException as exc:
+        message = (
+            response.ACCOUNT_INACTIVE
+            if exc.detail == response.ACCOUNT_INACTIVE
+            else "Invalid credentials"
         )
-
-    if not user.is_active:
-        return error_response(
-            message=response.ACCOUNT_INACTIVE,
-            status_code=status.HTTP_403_FORBIDDEN,
-        )
+        return error_response(message=message, status_code=exc.status_code)
 
     if not user.is_verified:
         return error_response(

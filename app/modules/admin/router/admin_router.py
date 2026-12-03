@@ -9,6 +9,8 @@ from app.models.user import User
 from app.models.vehicle import VehicleType
 from app.modules.admin import controller as admin_controller
 from app.modules.admin.schema import (
+    AdminLoginRequest,
+    AdminLoginResponse,
     AdminUserResponse,
     DocumentVerifyRequest,
     PaginatedDocumentsResponse,
@@ -18,6 +20,15 @@ from app.modules.admin.schema import (
 from app.modules.rider.schema import DriverDocumentResponse, VehicleCategoryResponse
 
 router = APIRouter(prefix="/admin", tags=["Admin"])
+
+
+@router.post(
+    "/login",
+    response_model=ApiResponse[AdminLoginResponse],
+    status_code=status.HTTP_200_OK,
+)
+def login_admin(payload: AdminLoginRequest, db: Session = Depends(get_db)):
+    return admin_controller.login_admin(db, payload)
 
 
 @router.get("/ping", response_model=ApiResponse[dict])

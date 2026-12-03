@@ -1,17 +1,17 @@
 from app.core import response
-from fastapi import status, UploadFile
+from fastapi import HTTPException, status, UploadFile
 from sqlalchemy.orm import Session
 
 from app.core.response import error_response, success_response
 from app.core.security import (
-    create_access_token,
     create_reset_token,
     decode_reset_token,
     hash_password,
-    verify_password,
 )
 from app.models.otp import OtpPurpose
 from app.models.user import UserRole
+from app.modules.auth import service as auth_service
+from app.modules.auth.schema import AuthLoginRequest
 from app.modules.customer import helper as customer_helper, otp_service
 from app.modules.customer import service as customer_service
 from app.modules.customer.schema import (
@@ -81,42 +81,30 @@ def register(db: Session, payload: RegisterRequest):
     )
 
 def login(db: Session, payload: LoginRequest):
-    role = payload.role
-    user = None
-
-    if payload.email:
-        email = customer_helper.normalize_email(payload.email)
-        user = customer_service.get_user_by_email(db, email=email, role=role)
-    elif payload.phone:
-        phone = customer_helper.normalize_phone(payload.phone)
-        user = customer_service.get_user_by_phone(db, phone=phone, role=role)
-
-    if not user:
-        return error_response(
-            message=response.USER_NOT_FOUND,
-            status_code=status.HTTP_404_NOT_FOUND,
-        )
-
-    if not verify_password(payload.password, user.hashed_password):
-        return error_response(
-            message=response.INCORRECT_PASSWORD,
-            status_code=status.HTTP_401_UNAUTHORIZED,
-        )
-
-    if not user.is_active:
-        return error_response(
-            message=response.ACCOUNT_INACTIVE,
-            status_code=status.HTTP_403_FORBIDDEN,
-        )
-
-    access_token = create_access_token(
-        data={"sub": str(user.id), "role": int(user.role), "scope": "access"}
+    login_payload = AuthLoginRequest(
+        email=payload.email,
+        phone=payload.phone,
+        password=payload.password,
+        otp=payload.otp,
     )
+    try:
+        user = auth_service.authenticate_login(
+            db, login_payload, required_role=UserRole.CUSTOMER
+        )
+    except HTTPException as exc:
+        message = (
+            response.ACCOUNT_INACTIVE
+            if exc.detail == response.ACCOUNT_INACTIVE
+            else "Invalid credentials"
+        )
+        return error_response(message=message, status_code=exc.status_code)
+
+    tokens = auth_service.issue_token_pair(user)
 
     return success_response(
         data={
             "user": UserResponse.model_validate(user),
-            "access_token": access_token,
+            "access_token": tokens["access"],
             "token_type": "bearer",
         },
         message=response.LOGIN_SUCCESSFULLY,

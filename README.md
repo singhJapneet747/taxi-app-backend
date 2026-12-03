@@ -4,7 +4,7 @@ Backend API for the Rydr ride-booking platform supporting Customer, Rider/Driver
 
 ## Features & Modules
 
-- **Authentication (`/api/auth/*`)**: Register, role-aware login (`customer`, `rider`/`driver`, `manager`/`admin`), JWT access & refresh tokens, token rotation & revocation logout, forgot/reset password, email & phone verification.
+- **Authentication (`/api/auth/*`, `/api/v1/admin/login`, `/api/drivers/login/`, `/api/v1/rider/login`)**: Separate admin login, plus customer and driver/rider login with email or phone plus password, or the temporary static OTP `0124`; JWT access & refresh tokens, token rotation & revocation logout, forgot/reset password, email & phone verification. The static OTP is for development only and must be replaced before production.
 - **Users & Saved Addresses (`/api/users/*`)**: Profile retrieval/update, avatar image upload (`multipart/form-data`), saved addresses CRUD.
 - **Locations & Routing (`/api/locations/*`, `/api/routes/*`)**: Nominatim geocoding/autocomplete/reverse-geocode and OSRM road routing returning Leaflet `[lat, lng]` polylines (with offline fallback).
 - **Vehicles & Categories (`/api/vehicles/*`)**: Vehicle categories and driver/admin vehicle CRUD.
