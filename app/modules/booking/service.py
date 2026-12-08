@@ -11,6 +11,7 @@ from app.models.booking import Booking
 from app.models.booking_rejection import BookingRejection
 from app.models.coupon import Coupon
 from app.models.user import User, UserRole
+from app.models.vehicle import Vehicle
 from app.models.vehicle_category import VehicleCategory
 from app.modules.booking.schema import (
     BookingCreateRequest,
@@ -78,6 +79,7 @@ def serialize_booking(booking: Booking, viewer: Optional[User] = None) -> Dict[s
         "driver_id": booking.driver_id,
         "vehicle_category_id": booking.vehicle_category_id,
         "vehicle_category_name": cat_name,
+        "assigned_vehicle_id": booking.assigned_vehicle_id,
         "pickup_address": booking.pickup_address,
         "pickup_latitude": booking.pickup_latitude,
         "pickup_longitude": booking.pickup_longitude,
@@ -250,26 +252,52 @@ def find_nearest_available_driver(
     pickup_lon: float,
     max_radius_km: float = 10.0,
     exclude_driver_ids: Optional[set[int]] = None,
+    category_id: Optional[int] = None,
 ) -> Optional[User]:
-    """Find the closest active, verified, online driver to the pickup location."""
-    drivers = db.execute(
-        select(User).where(
+    """Find the closest eligible rider with an active, approved matching vehicle."""
+    excluded = exclude_driver_ids or set()
+    query = (
+        select(User, Vehicle)
+        .join(Vehicle, Vehicle.driver_id == User.id)
+        .where(
             User.role == int(UserRole.RIDER),
             User.is_active.is_(True),
             User.is_verified.is_(True),
             User.is_online.is_(True),
+            Vehicle.is_active.is_(True),
+            Vehicle.verification_status == "approved",
             User.current_latitude.is_not(None),
             User.current_longitude.is_not(None),
         )
-    ).scalars().all()
+    )
+    if category_id is not None:
+        category = db.get(VehicleCategory, category_id)
+        if category:
+            query = query.where(Vehicle.vehicle_type == category.vehicle_type)
+    if excluded:
+        query = query.where(User.id.not_in(excluded))
+
+    matches = db.execute(query).all()
+    if not matches:
+        # Preserve legacy behavior for deployments that predate rider vehicle records.
+        vehicle_count = db.scalar(select(func.count(Vehicle.id))) or 0
+        if vehicle_count:
+            return None
+        drivers = db.execute(
+            select(User).where(
+                User.role == int(UserRole.RIDER),
+                User.is_active.is_(True),
+                User.is_verified.is_(True),
+                User.is_online.is_(True),
+                User.current_latitude.is_not(None),
+                User.current_longitude.is_not(None),
+            )
+        ).scalars().all()
+        matches = [(driver, None) for driver in drivers if driver.id not in excluded]
 
     nearest_driver = None
     min_dist = float("inf")
-    excluded = exclude_driver_ids or set()
-
-    for d in drivers:
-        if d.id in excluded:
-            continue
+    for d, _vehicle in matches:
         dist = haversine_distance_km(
             pickup_lat, pickup_lon, d.current_latitude, d.current_longitude
         )
@@ -278,6 +306,35 @@ def find_nearest_available_driver(
             nearest_driver = d
 
     return nearest_driver
+
+
+def find_eligible_driver_vehicles(
+    db: Session,
+    *,
+    category_id: int,
+    exclude_driver_ids: Optional[set[int]] = None,
+) -> list[Vehicle]:
+    """Return active, approved vehicles that match a booking category."""
+    category = db.get(VehicleCategory, category_id)
+    if not category:
+        return []
+    query = (
+        select(Vehicle)
+        .join(User, Vehicle.driver_id == User.id)
+        .where(
+            User.role == int(UserRole.RIDER),
+            User.is_active.is_(True),
+            User.is_verified.is_(True),
+            User.is_online.is_(True),
+            Vehicle.is_active.is_(True),
+            Vehicle.verification_status == "approved",
+            Vehicle.category_id == category.id,
+            Vehicle.vehicle_type == category.vehicle_type,
+        )
+    )
+    if exclude_driver_ids:
+        query = query.where(Vehicle.driver_id.not_in(exclude_driver_ids))
+    return list(db.scalars(query).all())
 
 
 async def create_booking(
@@ -307,19 +364,13 @@ async def create_booking(
         payload.dropoff_longitude,
     )
 
-    assigned_driver = find_nearest_available_driver(
-        db, payload.pickup_latitude, payload.pickup_longitude
-    )
+    eligible_vehicles = find_eligible_driver_vehicles(db, category_id=category.id)
 
     # Ensure FK exists when DB has seeded categories; if fallback in-memory id wasn't persisted, use None
     db_category_id = category.id if db.get(VehicleCategory, category.id) else None
 
-    now = datetime.now(timezone.utc)
-    ride_otp = _generate_ride_otp() if assigned_driver else None
-
     booking = Booking(
         customer_id=customer.id,
-        driver_id=assigned_driver.id if assigned_driver else None,
         vehicle_category_id=db_category_id,
         pickup_address=payload.pickup_address.strip(),
         pickup_latitude=payload.pickup_latitude,
@@ -334,9 +385,7 @@ async def create_booking(
         discount=estimate["discount"],
         final_fare=estimate["final_fare"],
         coupon_code=estimate["coupon_applied"],
-        status="driver_assigned" if assigned_driver else "searching",
-        otp=ride_otp,
-        accepted_at=now if assigned_driver else None,
+        status="searching",
         route_polyline=json.dumps(route["polyline"]),
     )
 
@@ -355,24 +404,27 @@ async def create_booking(
         db,
         user_id=customer.id,
         title="Booking Created",
-        message=(
-            f"Booking #{booking.id} created. Driver assigned — share OTP {ride_otp} at pickup."
-            if assigned_driver
-            else f"Booking #{booking.id} created. Searching for nearby drivers."
-        ),
+        message=f"Booking #{booking.id} created. Searching for available riders.",
         notification_type="booking",
         reference_id=booking.id,
     )
-    if assigned_driver:
+    notified_rider_ids: set[int] = set()
+    for vehicle in eligible_vehicles:
+        if vehicle.driver_id in notified_rider_ids:
+            continue
+        notified_rider_ids.add(vehicle.driver_id)
         create_notification(
             db,
-            user_id=assigned_driver.id,
-            title="New Ride Assigned",
-            message=f"You have been assigned to ride #{booking.id} from {booking.pickup_address}.",
-            notification_type="booking",
+            user_id=vehicle.driver_id,
+            title="New Ride Request",
+            message=(
+                f"Ride #{booking.id} needs a {category.category_name} "
+                f"from {booking.pickup_address} to {booking.dropoff_address}. "
+                f"Estimated fare: {booking.final_fare:.2f} INR."
+            ),
+            notification_type="ride_request",
             reference_id=booking.id,
         )
-
     db.commit()
     db.refresh(booking)
     return serialize_booking(booking, viewer=customer)
@@ -523,13 +575,39 @@ def accept_booking(
     booking_id: int,
     current_driver: User,
 ) -> Dict[str, Any]:
+    if int(current_driver.role) != int(UserRole.RIDER):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only riders can accept ride requests",
+        )
     if int(current_driver.role) == int(UserRole.RIDER) and not current_driver.is_verified:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Driver account must be verified before accepting rides",
         )
+    if not current_driver.is_online:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Rider must be online to accept ride requests",
+        )
 
-    booking = _get_booking_or_404(db, booking_id)
+    booking = db.execute(
+        select(Booking).where(Booking.id == booking_id).with_for_update()
+    ).scalar_one_or_none()
+    if not booking:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Booking not found")
+
+    existing_rejection = db.scalar(
+        select(BookingRejection.id).where(
+            BookingRejection.booking_id == booking.id,
+            BookingRejection.driver_id == current_driver.id,
+        )
+    )
+    if existing_rejection is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="You have rejected this ride request",
+        )
 
     if booking.status in ("completed", "cancelled", "in_progress", "arrived"):
         raise HTTPException(
@@ -540,11 +618,43 @@ def accept_booking(
     if booking.driver_id is not None and booking.driver_id != current_driver.id:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Booking is already assigned to another driver",
+            detail="Sorry, this ride has already been accepted by another rider.",
         )
+    if booking.status not in ("pending", "searching", "driver_assigned", "accepted"):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Sorry, this ride has already been accepted by another rider.",
+        )
+    if booking.status == "accepted" and booking.driver_id == current_driver.id:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This ride has already been accepted",
+        )
+
+    category = db.get(VehicleCategory, booking.vehicle_category_id) if booking.vehicle_category_id else None
+    matching_vehicle = None
+    if category:
+        matching_vehicle = db.execute(
+            select(Vehicle).where(
+                Vehicle.driver_id == current_driver.id,
+                Vehicle.category_id == category.id,
+                Vehicle.vehicle_type == category.vehicle_type,
+                Vehicle.is_active.is_(True),
+                Vehicle.verification_status == "approved",
+            ).order_by(Vehicle.id.asc())
+        ).scalar_one_or_none()
+        if not matching_vehicle:
+            vehicle_count = db.scalar(select(func.count(Vehicle.id))) or 0
+            if vehicle_count:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="No active, approved vehicle matches this ride category",
+                )
 
     now = datetime.now(timezone.utc)
     booking.driver_id = current_driver.id
+    if matching_vehicle:
+        booking.assigned_vehicle_id = matching_vehicle.id
     booking.status = "accepted"
     booking.accepted_at = booking.accepted_at or now
     if not booking.otp:
@@ -558,6 +668,30 @@ def accept_booking(
         notification_type="booking",
         reference_id=booking.id,
     )
+    if booking.vehicle_category_id:
+        eligible = find_eligible_driver_vehicles(
+            db,
+            category_id=booking.vehicle_category_id,
+            exclude_driver_ids={current_driver.id},
+        )
+        rejected_ids = set(
+            db.scalars(
+                select(BookingRejection.driver_id).where(
+                    BookingRejection.booking_id == booking.id
+                )
+            ).all()
+        )
+        for vehicle in eligible:
+            if vehicle.driver_id in rejected_ids:
+                continue
+            create_notification(
+                db,
+                user_id=vehicle.driver_id,
+                title="Ride Request Unavailable",
+                message=f"Ride #{booking.id} has already been accepted by another rider.",
+                notification_type="ride_request",
+                reference_id=booking.id,
+            )
 
     db.commit()
     db.refresh(booking)
@@ -614,6 +748,7 @@ def reject_booking(
             booking.pickup_latitude,
             booking.pickup_longitude,
             exclude_driver_ids=rejected_driver_ids,
+            category_id=booking.vehicle_category_id,
         )
         if next_driver:
             booking.driver_id = next_driver.id

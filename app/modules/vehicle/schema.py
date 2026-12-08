@@ -47,6 +47,7 @@ class VehicleUpdatePayload(BaseModel):
     registration_number: Optional[str] = Field(default=None, min_length=2, max_length=30)
     seating_capacity: Optional[int] = Field(default=None, ge=1, le=20)
     is_active: Optional[bool] = None
+    verification_status: Optional[str] = Field(default=None, pattern="^(pending|approved|rejected)$")
 
 
 class VehicleItemResponse(BaseModel):
@@ -62,6 +63,7 @@ class VehicleItemResponse(BaseModel):
     registration_number: str
     seating_capacity: int
     vehicle_image: Optional[str] = None
+    verification_status: str = "pending"
     is_active: bool
     created_at: datetime
     updated_at: datetime

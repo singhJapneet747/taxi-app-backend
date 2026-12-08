@@ -72,6 +72,7 @@ class VehicleResponse(BaseModel):
     registration_number: str
     seating_capacity: int
     vehicle_image: str | None = None
+    verification_status: str = "pending"
     is_active: bool
     created_at: datetime
     updated_at: datetime

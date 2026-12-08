@@ -382,28 +382,20 @@ def test_driver_onboarding_admin_verification_and_ride_lifecycle(
     assert bk_res.status_code == 201, bk_res.text
     booking = bk_res.json()
     bk_id = booking["id"]
-    ride_otp = booking["otp"]
-    assert booking["driver_id"] == drv_id
-    assert ride_otp and len(ride_otp) == 4
+    assert booking["driver_id"] is None
+    assert booking["status"] == "searching"
+    assert booking["otp"] is None
 
-    # Driver cannot see OTP in driver bookings list
+    # The driver accepts the open request; OTP remains hidden from the driver.
+    acc_res = client.post(f"/api/bookings/{bk_id}/accept/", headers=drv_headers)
+    assert acc_res.status_code == 200
+    assert acc_res.json()["status"] == "accepted"
+    assert acc_res.json()["driver_id"] == drv_id
+
     drv_bks = client.get("/api/drivers/bookings/", headers=drv_headers)
     assert drv_bks.status_code == 200
     matched = [b for b in drv_bks.json()["results"] if b["id"] == bk_id][0]
     assert matched["otp"] is None
-
-    # 6. Driver rejects, booking moves to searching, then driver accepts
-    rej_res = client.post(
-        f"/api/bookings/{bk_id}/reject/",
-        json={"reason": "Too far"},
-        headers=drv_headers,
-    )
-    assert rej_res.status_code == 200
-    assert rej_res.json()["status"] == "searching"
-
-    acc_res = client.post(f"/api/bookings/{bk_id}/accept/", headers=drv_headers)
-    assert acc_res.status_code == 200
-    assert acc_res.json()["status"] == "accepted"
 
     # Fetch updated OTP as customer
     bk_cust = client.get(f"/api/bookings/{bk_id}/", headers=cust_headers).json()
