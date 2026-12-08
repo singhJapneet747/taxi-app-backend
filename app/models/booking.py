@@ -31,6 +31,11 @@ class Booking(Base):
         ForeignKey("vehicle_categories.id", ondelete="SET NULL"),
         nullable=True,
     )
+    assigned_vehicle_id: Mapped[int | None] = mapped_column(
+        ForeignKey("vehicles.id", ondelete="SET NULL"),
+        index=True,
+        nullable=True,
+    )
 
     pickup_address: Mapped[str] = mapped_column(String(500), nullable=False)
     pickup_latitude: Mapped[float] = mapped_column(Float, nullable=False)

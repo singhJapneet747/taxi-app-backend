@@ -52,6 +52,7 @@ class BookingResponse(BaseModel):
     driver_id: Optional[int] = None
     vehicle_category_id: Optional[int] = None
     vehicle_category_name: Optional[str] = None
+    assigned_vehicle_id: Optional[int] = None
     pickup_address: str
     pickup_latitude: float
     pickup_longitude: float

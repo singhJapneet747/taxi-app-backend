@@ -47,6 +47,7 @@ def serialize_vehicle(v: Vehicle, category_name: Optional[str] = None) -> Dict[s
         "registration_number": v.registration_number,
         "seating_capacity": v.seating_capacity,
         "vehicle_image": v.vehicle_image,
+        "verification_status": v.verification_status,
         "is_active": v.is_active,
         "created_at": v.created_at,
         "updated_at": v.updated_at,
@@ -209,6 +210,13 @@ def update_vehicle(
         vehicle.seating_capacity = payload.seating_capacity
     if payload.is_active is not None:
         vehicle.is_active = payload.is_active
+    if payload.verification_status is not None:
+        if int(current_user.role) != int(UserRole.ADMIN):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Only an admin can update vehicle verification status",
+            )
+        vehicle.verification_status = payload.verification_status
 
     db.commit()
     db.refresh(vehicle)
